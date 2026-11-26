@@ -1,0 +1,65 @@
+services:
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: ecotrack
+      POSTGRES_USER: etudiant
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    networks:
+      - reseau_interne
+    secrets:
+      - db_password
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U etudiant -d ecotrack"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  worker:
+    build: ./worker
+    ports:
+      - "8000:8000"
+    networks:
+      - reseau_interne
+
+  api:
+    build: ./api
+    ports:
+      - "5000:5000"
+    depends_on:
+      db:
+        condition: service_healthy
+      worker:
+        condition: service_started
+    networks:
+      - reseau_interne
+      - reseau_public
+    environment:
+      POSTGRES_DB: ecotrack
+      POSTGRES_USER: etudiant
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+      WORKER_URL: http://worker:8000
+    secrets:
+      - db_password
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+    networks:
+      - reseau_public
+
+networks:
+  reseau_interne:
+  reseau_public:
+
+volumes:
+  pg_data:
+
+secrets:
+  db_password:
+    file: ./db_password.txt
